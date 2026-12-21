@@ -235,6 +235,7 @@ class Blocked(Exception):
     """Google kept serving its /sorry/ page: says nothing about the lists."""
 
 
+KEPT_CAP = 60
 BLOCKED = 75  # exit code; CI reruns the check on a fresh runner (new IP)
 
 
@@ -252,7 +253,10 @@ def compare(mode, base, hidden, exact):
         elif not before['kept']:
             problems.append(f'{mode} {page}: normal content missing without the lists '
                             '(page failed to load or changed)')
-        elif after['kept'] * 2 < before['kept']:
+        # Infinite-scroll pages load a different number of batches each time (the 12-21
+        # CI run got 113 mobile search results without the lists, 27 with), so only the
+        # first KEPT_CAP count.
+        elif after['kept'] * 2 < min(before['kept'], KEPT_CAP):
             problems.append(f'{mode} {page}: normal content dropped from {before["kept"]} to '
                             f'{after["kept"]} with the lists (page failed to load, or a list hides too much)')
         for metric, n in after.items():
