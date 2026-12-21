@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths: ['*.txt', 'tests/**', '.github/workflows/check.yml']
+    paths: ['*.txt', 'tests/**', '.github/workflows/check.yml', '.github/actions/**']
 
 permissions:
   contents: read
@@ -17,23 +17,35 @@ jobs:
     timeout-minutes: 20
     env:
       UBO_VERSION: 1.75.0
+    outputs:
+      blocked: ${{ steps.check.outputs.blocked }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6
-      - name: Fetch uBlock Origin
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: check
+        uses: ./.github/actions/check
+
+  recheck:
+    # Google sometimes blocks a runner's IP outright. A new job gets a new VM and
+    # usually a new IP; if that one is blocked too, the run fails.
+    needs: check
+    if: needs.check.outputs.blocked == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UBO_VERSION: 1.75.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - id: check
+        uses: ./.github/actions/check
+      - name: Fail if blocked again
+        if: steps.check.outputs.blocked == 'true'
         run: |
-          gh release download "$UBO_VERSION" -R gorhill/uBlock -p '*.chromium.zip' -O "$RUNNER_TEMP/ubo.zip"
-          unzip -q "$RUNNER_TEMP/ubo.zip" -d "$RUNNER_TEMP"
-      - name: Install Chromium
-        run: uvx --from playwright==1.49.0 playwright install --with-deps chromium
-      - name: Check
-        run: UBO_PATH="$RUNNER_TEMP/uBlock0.chromium" uv run --no-project --with playwright==1.49.0 python tests/check.py
+          echo "::error::Google rate-limited both runners; the live check did not run"
+          exit 1
 
   report:
     # One open issue at a time; later failures just show in the Actions tab.
-    needs: check
+    needs: [check, recheck]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     permissions:

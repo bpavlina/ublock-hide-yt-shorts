@@ -212,6 +212,8 @@ def run(mode, filters, offline=False, snapshot=False):
                     break
                 print(f'{mode} {path}: rate-limited, retrying in {wait}s', flush=True)
                 time.sleep(wait)
+            if (resp and resp.status == 429) or '/sorry/' in page.url:
+                raise Blocked(f'{mode} {path}: Google rate-limited this IP ({page.url})')
             if not resp or resp.status >= 400 or not page.url.startswith(host):
                 raise SystemExit(f'{mode} {path}: got {resp and resp.status} at {page.url}')
             page.wait_for_timeout(5000)
@@ -227,6 +229,13 @@ def run(mode, filters, offline=False, snapshot=False):
                     f'<!-- url: {host + path} -->\n' + snapshot_html(page.content()))
         ctx.close()
         return out, counts
+
+
+class Blocked(Exception):
+    """Google kept serving its /sorry/ page: says nothing about the lists."""
+
+
+BLOCKED = 75  # exit code; CI reruns the check on a fresh runner (new IP)
 
 
 def compare(mode, base, hidden, exact):
@@ -283,8 +292,12 @@ def main():
         if offline_only:
             continue
 
-        base, _ = run(mode, '', snapshot=snapshot)
-        hidden, _ = run(mode, filters)
+        try:
+            base, _ = run(mode, '', snapshot=snapshot)
+            hidden, _ = run(mode, filters)
+        except Blocked as e:
+            print('\n'.join(problems) if problems else f'{e}; live check not run')
+            sys.exit(1 if problems else BLOCKED)
         print(mode, 'live', json.dumps({'without': base, 'with': hidden}, indent=1))
         problems += compare(mode, base, hidden, exact=False)
         for metric in SEEN[mode]:

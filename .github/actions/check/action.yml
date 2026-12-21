@@ -1,0 +1,35 @@
+name: Check lists
+description: Load the lists into real uBlock Origin and check saved and live YouTube pages
+outputs:
+  blocked:
+    description: "'true' when Google rate-limited this runner's IP before the live check could run"
+    value: ${{ steps.check.outputs.blocked }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        enable-cache: false  # nothing to key it on: the check pins its one package
+    - name: Fetch uBlock Origin
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release download "$UBO_VERSION" -R gorhill/uBlock -p '*.chromium.zip' -O "$RUNNER_TEMP/ubo.zip"
+        unzip -q "$RUNNER_TEMP/ubo.zip" -d "$RUNNER_TEMP"
+    - name: Install Chromium
+      shell: bash
+      run: uvx --from playwright==1.49.0 playwright install --with-deps chromium
+    - name: Check
+      id: check
+      shell: bash
+      run: |
+        set +e
+        UBO_PATH="$RUNNER_TEMP/uBlock0.chromium" uv run --no-project --with playwright==1.49.0 python tests/check.py
+        code=$?
+        if [ "$code" = 75 ]; then
+          echo "::warning::Google rate-limited this runner's IP; the live check will run again on another runner"
+          echo blocked=true >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        exit "$code"
