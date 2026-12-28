@@ -64,7 +64,9 @@ PAGES = {
     },
     'mobile': {
         '/' + Q: 'ytm-pivot-bar-item-renderer',
-        '/results' + Q + '&search_query=minecraft': 'ytm-video-with-context-renderer ' + WATCH_LINKS,
+        # YouTube sometimes builds mobile search results from yt-lockup-view-model cards.
+        '/results' + Q + '&search_query=minecraft':
+            ':is(ytm-video-with-context-renderer, yt-lockup-view-model) ' + WATCH_LINKS,
         '/@mkbhd/featured' + Q: WATCH_LINKS,
         '/playables' + Q: 'ytm-rich-grid-renderer',
         '/watch' + Q + '&v=dQw4w9WgXcQ': 'ytm-slim-video-metadata-section-renderer',
